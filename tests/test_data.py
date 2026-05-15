@@ -12,17 +12,16 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from hkm.data.compustat import _add_derived_columns, _build_sic_sql
+from hkm.data.crsp import _build_sic_filter
 from hkm.data.dealers import (
     DEALER_MAPPING,
+    _parse_date,
     get_active_dealers,
     get_us_gvkeys,
     get_us_permnos,
-    _parse_date,
 )
-from hkm.data.crsp import _build_sic_filter
-from hkm.data.compustat import _add_derived_columns, _build_sic_sql
-from hkm.utils import quarter_end, to_quarterly, log_change, align_to_quarter_end
-
+from hkm.utils import align_to_quarter_end, log_change, quarter_end, to_quarterly
 
 # ---------------------------------------------------------------------------
 # Tests: dealers.py

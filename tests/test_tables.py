@@ -18,16 +18,15 @@ import pytest
 from hkm.tables.table2 import (
     _build_month_ends,
     _compute_subperiod_averages,
-    _sum_me_at_month,
     _sum_bs_at_month,
+    _sum_me_at_month,
     print_table2,
 )
 from hkm.tables.table3 import (
-    _compute_correlation_panel,
     _compound_quarterly,
+    _compute_correlation_panel,
     print_table3,
 )
-
 
 # ---------------------------------------------------------------------------
 # Reference values from JFE (2017) Tables 2 and 3

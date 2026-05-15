@@ -182,7 +182,7 @@ def get_comparison_balance_sheet(
         SELECT
             f.gvkey,
             f.datadate::date AS datadate,
-            co.sich           AS sic,
+            co.sic            AS sic,
             f.atq,
             f.ceqq
         FROM comp.fundq f
@@ -290,9 +290,9 @@ def _build_sic_sql(sic_filter: str) -> str:
         SQL fragment to append to the WHERE clause.
     """
     if sic_filter == "bd":
-        return "AND co.sich IN ('6211', '6221')"
+        return "AND co.sic IN ('6211', '6221')"
     elif sic_filter == "banks":
-        return "AND co.sich BETWEEN '6020' AND '6099'"
+        return "AND co.sic BETWEEN '6020' AND '6099'"
     elif sic_filter == "all":
         return ""
     else:

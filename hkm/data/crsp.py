@@ -146,7 +146,7 @@ def get_comparison_market_equity(
         SELECT
             m.permno::integer AS permno,
             lnk.gvkey         AS gvkey,
-            co.sich            AS sic,
+            co.sic             AS sic,
             m.date::date       AS date,
             m.shrout * ABS(m.prc) AS market_equity_k
         FROM crsp.msf m
@@ -241,12 +241,12 @@ def get_vw_index_returns(
 
     sql = f"""
         SELECT
-            caldt::date AS date,
+            date::date AS date,
             vwretd
         FROM crsp.msi
-        WHERE caldt BETWEEN '{start_date}' AND '{end_date}'
+        WHERE date BETWEEN '{start_date}' AND '{end_date}'
           AND vwretd IS NOT NULL
-        ORDER BY caldt
+        ORDER BY date
     """
 
     df = wrds_connect.query(sql, engine=engine)
@@ -271,12 +271,12 @@ def _build_sic_filter(sic_codes: list[str] | None, table_alias: str = "co") -> s
     sic_codes : list[str] | None
         SIC codes or prefixes.  None returns no filter (all firms).
     table_alias : str
-        SQL table alias for the company table (which has ``sich`` column).
+        SQL table alias for the company table (which has ``sic`` column).
 
     Returns
     -------
     str
-        SQL fragment, e.g. ``"AND co.sich IN ('6211', '6221')"``
+        SQL fragment, e.g. ``"AND co.sic IN ('6211', '6221')"``
         or empty string if sic_codes is None.
     """
     if sic_codes is None:
@@ -289,10 +289,10 @@ def _build_sic_filter(sic_codes: list[str] | None, table_alias: str = "co") -> s
     clauses = []
     if exact:
         quoted = ", ".join(f"'{s}'" for s in exact)
-        clauses.append(f"{table_alias}.sich IN ({quoted})")
+        clauses.append(f"{table_alias}.sic IN ({quoted})")
     for prefix in prefixes:
         n = len(prefix)
-        clauses.append(f"LEFT({table_alias}.sich, {n}) = '{prefix}'")
+        clauses.append(f"LEFT({table_alias}.sic, {n}) = '{prefix}'")
 
     if not clauses:
         return ""

@@ -36,7 +36,7 @@ import requests
 import statsmodels.api as sm
 
 from hkm.data import compustat, crsp, dealers
-from hkm.utils import quarter_end, to_quarterly
+from hkm.utils import to_quarterly
 
 logger = logging.getLogger(__name__)
 
@@ -134,13 +134,6 @@ def build_capital_ratio(
     bs_data = compustat.get_balance_sheet(
         all_gvkeys, start_date, end_date, engine=engine
     )
-
-    # Build a gvkey→permno lookup from the dealer mapping
-    gvkey_to_permno = {
-        e["gvkey"]: e["permno"]
-        for e in dealers.DEALER_MAPPING
-        if e["is_us_based"] and e["gvkey"] is not None and e["permno"] is not None
-    }
 
     # Generate all quarter-end dates in the range
     quarters = _generate_quarter_ends(start_date, end_date)

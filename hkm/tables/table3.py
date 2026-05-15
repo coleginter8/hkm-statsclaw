@@ -31,10 +31,9 @@ import logging
 
 import numpy as np
 import pandas as pd
-import pandas_datareader.data as web
 
 from hkm.data import crsp, intermediary, macro
-from hkm.utils import log_change, to_quarterly
+from hkm.utils import log_change
 
 logger = logging.getLogger(__name__)
 
@@ -147,8 +146,6 @@ def compute_table3(
     # Market excess return: CRSP VW return − T-bill rate (both quarterly)
     vw_monthly = crsp.get_vw_index_returns(start_date, end_date, engine=engine)
     if not vw_monthly.empty:
-        vw_series = vw_monthly.set_index("date")["vwretd"]
-        vw_quarterly = to_quarterly(vw_series, method="last")
         # Compound 3 monthly returns to get quarterly return
         vw_quarterly_compound = _compound_quarterly(vw_monthly)
     else:

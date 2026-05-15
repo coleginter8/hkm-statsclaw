@@ -285,6 +285,7 @@ def _download_shiller_data() -> pd.DataFrame:
         If neither data source can be retrieved.
     """
     # Try XLS first
+    _xls_err: str = ""
     try:
         response = requests.get(_SHILLER_XLS_URL, timeout=30)
         response.raise_for_status()
@@ -296,6 +297,7 @@ def _download_shiller_data() -> pd.DataFrame:
         )
         return _parse_shiller_xls(xls)
     except Exception as e_xls:
+        _xls_err = str(e_xls)
         logger.warning("Could not load Shiller XLS: %s. Trying CSV.", e_xls)
 
     # Fallback: try CSV version (may not always exist)
@@ -308,7 +310,7 @@ def _download_shiller_data() -> pd.DataFrame:
         raise RuntimeError(
             f"Cannot download Shiller data from {_SHILLER_XLS_URL} or "
             f"{_SHILLER_CSV_URL}. "
-            f"XLS error: {e_xls}. CSV error: {e_csv}. "
+            f"XLS error: {_xls_err}. CSV error: {e_csv}. "
             "Download manually and place at data-raw/shiller_ie_data.csv."
         ) from e_csv
 

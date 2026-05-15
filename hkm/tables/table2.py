@@ -47,7 +47,7 @@ import pandas as pd
 from hkm.data import compustat, crsp, dealers
 
 if TYPE_CHECKING:
-    import sqlalchemy
+    pass
 
 logger = logging.getLogger(__name__)
 
