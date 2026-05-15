@@ -1,0 +1,52 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "hkm"
+version = "0.1.0"
+description = "Replication of He, Kelly & Manela (2017) JFE Tables 2 & 3"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pandas>=2.0",
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "sqlalchemy>=2.0",
+    "psycopg2-binary>=2.9",
+    "pandas-datareader>=0.10",
+    "requests>=2.28",
+    "xlrd>=2.0",
+    "openpyxl>=3.1",
+    "statsmodels>=0.14",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4",
+    "pytest-cov>=4.1",
+    "mypy>=1.5",
+    "ruff>=0.1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "wrds: tests that require a live WRDS PostgreSQL connection",
+    "network: tests that require external network access (FRED, Shiller website)",
+    "integration: end-to-end pipeline tests (slow, require all data sources)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+warn_return_any = true
+warn_unused_configs = true
