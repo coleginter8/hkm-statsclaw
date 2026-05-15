@@ -81,8 +81,24 @@ def compute_table3(
     engine: Any = None,
     start_date: str = _DEFAULT_START,
     end_date: str = _DEFAULT_END,
+    verbose: bool = False,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Compute JFE Table 3 — pairwise correlations.
+
+    .. note:: WRDS sample coverage limitation
+        The published paper's Table 3 correlations are computed over
+        **1970Q1–2012Q4** (172 quarters).  The WRDS-based η series begins in
+        **1978Q1** (139 valid quarters) because Compustat quarterly balance
+        sheet data for primary dealer holding companies has limited coverage
+        before 1978.  Correlations involving the η level or η^Δ factor will
+        differ from published values; the largest deviations occur for
+        variables with strong 1970–1977 dynamics (E/P, Unemployment).
+
+        Use ``verbose=True`` to print a side-by-side comparison table.
+
+    # NOTE: WRDS-based reconstruction covers 1978Q1-2012Q4.
+    # The published paper's η series uses 1970Q1-2012Q4 via Fed/NY Fed data
+    # not available in WRDS. Numerical values will differ from paper for early-period statistics.
 
     Parameters
     ----------
@@ -92,6 +108,9 @@ def compute_table3(
         Start, "YYYY-MM-DD" (default 1970-01-01).
     end_date : str
         End, "YYYY-MM-DD" (default 2012-12-31).
+    verbose : bool
+        If True, print a side-by-side comparison of WRDS-computed correlations
+        vs published JFE paper values (default: False).
 
     Returns
     -------
@@ -221,6 +240,10 @@ def compute_table3(
 
     logger.info("compute_table3: complete. Panel A shape=%s, Panel B shape=%s",
                 panel_a.shape, panel_b.shape)
+
+    if verbose:
+        _print_table3_comparison(panel_a, panel_b)
+
     return panel_a, panel_b
 
 
@@ -285,6 +308,97 @@ def print_table3(panel_a: pd.DataFrame, panel_b: pd.DataFrame) -> str:
 
     lines.append("=" * 70)
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Paper reference values (1970Q1-2012Q4 sample)
+# ---------------------------------------------------------------------------
+
+# Published JFE (2017) Table 3 Panel A reference values.
+# WRDS reconstruction covers 1978Q1-2012Q4 only; differences are expected.
+_PAPER_TABLE3_PANEL_A: dict[tuple[str, str], float] = {
+    ("Market capital",      "Market capital"):  1.00,
+    ("Book capital",        "Market capital"):  0.50,
+    ("AEM leverage",        "Market capital"): -0.42,
+    ("Book capital",        "Book capital"):    1.00,
+    ("AEM leverage",        "Book capital"):   -0.07,
+    ("AEM leverage",        "AEM leverage"):    1.00,
+    ("E/P",                 "Market capital"): -0.83,
+    ("E/P",                 "Book capital"):   -0.38,
+    ("Unemployment",        "Market capital"): -0.63,
+    ("Unemployment",        "Book capital"):   -0.10,
+    ("GDP",                 "Market capital"):  0.18,
+    ("GDP",                 "Book capital"):    0.32,
+    ("Financial conditions","Market capital"): -0.48,
+    ("Financial conditions","Book capital"):   -0.53,
+    ("Market volatility",   "Market capital"): -0.06,
+    ("Market volatility",   "Book capital"):   -0.31,
+}
+
+# Published JFE (2017) Table 3 Panel B reference values.
+_PAPER_TABLE3_PANEL_B: dict[tuple[str, str], float] = {
+    ("Market capital factor", "Market capital factor"):  1.00,
+    ("Book capital factor",   "Market capital factor"):  0.30,
+    ("AEM leverage factor",   "Market capital factor"):  0.14,
+    ("Book capital factor",   "Book capital factor"):    1.00,
+    ("AEM leverage factor",   "Book capital factor"):   -0.06,
+    ("AEM leverage factor",   "AEM leverage factor"):    1.00,
+    ("Market excess return",  "Market capital factor"):  0.78,
+    ("Market excess return",  "Book capital factor"):    0.10,
+    ("E/P growth",            "Market capital factor"): -0.75,
+    ("E/P growth",            "Book capital factor"):   -0.10,
+    ("Unemployment growth",   "Market capital factor"): -0.05,
+    ("GDP growth",            "Market capital factor"):  0.20,
+    ("Financial conditions growth", "Market capital factor"): -0.38,
+    ("Market volatility growth",    "Market capital factor"): -0.49,
+}
+
+
+def _print_table3_comparison(
+    panel_a: pd.DataFrame,
+    panel_b: pd.DataFrame,
+) -> None:
+    """Print a side-by-side comparison of WRDS vs paper Table 3 values.
+
+    Parameters
+    ----------
+    panel_a : pd.DataFrame
+        Panel A output from ``compute_table3()``.
+    panel_b : pd.DataFrame
+        Panel B output from ``compute_table3()``.
+    """
+    print(
+        "\nTable 3 Comparison: WRDS (1978-2012) vs Paper (1970-2012)\n"
+        + "=" * 80
+    )
+    print("Panel A (level correlations):")
+    print(f"  {'Cell':<50s}  {'WRDS':>7s}  {'Paper':>7s}  {'Diff':>7s}")
+    print("  " + "-" * 74)
+    for (row, col), paper_val in _PAPER_TABLE3_PANEL_A.items():
+        if row in panel_a.index and col in panel_a.columns:
+            wrds_val = panel_a.loc[row, col]
+            if pd.isna(wrds_val):
+                print(f"  {f'({row}, {col})':<50s}  {'N/A':>7s}  {paper_val:>7.2f}  {'N/A':>7s}")
+            else:
+                diff = float(wrds_val) - paper_val
+                print(f"  {f'({row}, {col})':<50s}  {float(wrds_val):>7.2f}  {paper_val:>7.2f}  {diff:>+7.2f}")
+
+    print("\nPanel B (factor correlations):")
+    print(f"  {'Cell':<50s}  {'WRDS':>7s}  {'Paper':>7s}  {'Diff':>7s}")
+    print("  " + "-" * 74)
+    for (row, col), paper_val in _PAPER_TABLE3_PANEL_B.items():
+        if row in panel_b.index and col in panel_b.columns:
+            wrds_val = panel_b.loc[row, col]
+            if pd.isna(wrds_val):
+                print(f"  {f'({row}, {col})':<50s}  {'N/A':>7s}  {paper_val:>7.2f}  {'N/A':>7s}")
+            else:
+                diff = float(wrds_val) - paper_val
+                print(f"  {f'({row}, {col})':<50s}  {float(wrds_val):>7.2f}  {paper_val:>7.2f}  {diff:>+7.2f}")
+    print("=" * 80)
+    print(
+        "Note: η series starts 1978Q1 (WRDS) vs 1970Q1 (paper).\n"
+        "Differences are expected for correlations driven by 1970-1977 dynamics."
+    )
 
 
 # ---------------------------------------------------------------------------

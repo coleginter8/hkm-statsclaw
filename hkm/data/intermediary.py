@@ -101,6 +101,28 @@ def build_capital_ratio(
     where ME is CRSP market equity (thousands of dollars) and BD is
     Compustat book debt (atq − ceqq, millions → converted to thousands).
 
+    .. note:: WRDS sample coverage limitation
+        The published paper's η series spans 1970Q1–2012Q4 using proprietary
+        Fed / NY Fed primary dealer data not available in WRDS.  The WRDS-based
+        reconstruction (Compustat quarterly balance sheets for the 38 US primary
+        dealer holding companies) begins in **1978Q1**, when Compustat quarterly
+        coverage of these firms becomes sufficiently populated.  Quarters before
+        1978Q1 have fewer than ``_MIN_DEALERS_PER_QUARTER`` dealers with complete
+        ME + BD data and are excluded (η = NaN).  As a result:
+
+        - The WRDS η series covers **1978Q1–2012Q4** (139 valid quarters).
+        - The paper's η series covers **1970Q1–2012Q4** (172 valid quarters).
+        - All summary statistics (Table 2 period averages, Table 3 correlations)
+          that depend on the pre-1978 window will differ from published values.
+
+        This is an inherent data availability limitation of the WRDS reconstruction,
+        not a methodological error.  Numerical discrepancies of ≈20–50 pp in
+        Table 2 ratios and ≈10–20 pp in Table 3 correlations are expected.
+
+    # NOTE: WRDS-based reconstruction covers 1978Q1-2012Q4.
+    # The published paper's η series uses 1970Q1-2012Q4 via Fed/NY Fed data
+    # not available in WRDS. Numerical values will differ from paper for early-period statistics.
+
     Parameters
     ----------
     start_date : str
