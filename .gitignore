@@ -1,0 +1,34 @@
+# StatsClaw runtime (target repo clones, workspace, brain)
+.repos/
+
+# Raw data downloads (CRSP, Compustat, intermediary balance sheet)
+data-raw/*.csv
+data-raw/*.dta
+data-raw/*.rds
+data-raw/*.RData
+data-raw/*.parquet
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+.env/
+*.egg
+
+# Credentials and secrets
+.pgpass
+.env
+.env.local
+*_credentials*
+*.pgpass
+
+# OS artifacts
+.DS_Store
+Thumbs.db
+
+# Build outputs
+*.tar.gz
+check/
