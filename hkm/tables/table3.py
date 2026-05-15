@@ -367,35 +367,35 @@ def _print_table3_comparison(
     panel_b : pd.DataFrame
         Panel B output from ``compute_table3()``.
     """
-    print(
+    logger.info(
         "\nTable 3 Comparison: WRDS (1978-2012) vs Paper (1970-2012)\n"
         + "=" * 80
     )
-    print("Panel A (level correlations):")
-    print(f"  {'Cell':<50s}  {'WRDS':>7s}  {'Paper':>7s}  {'Diff':>7s}")
-    print("  " + "-" * 74)
+    logger.info("Panel A (level correlations):")
+    logger.info(f"  {'Cell':<50s}  {'WRDS':>7s}  {'Paper':>7s}  {'Diff':>7s}")
+    logger.info("  " + "-" * 74)
     for (row, col), paper_val in _PAPER_TABLE3_PANEL_A.items():
         if row in panel_a.index and col in panel_a.columns:
             wrds_val = panel_a.loc[row, col]
             if pd.isna(wrds_val):
-                print(f"  {f'({row}, {col})':<50s}  {'N/A':>7s}  {paper_val:>7.2f}  {'N/A':>7s}")
+                logger.info(f"  {f'({row}, {col})':<50s}  {'N/A':>7s}  {paper_val:>7.2f}  {'N/A':>7s}")
             else:
                 diff = float(wrds_val) - paper_val
-                print(f"  {f'({row}, {col})':<50s}  {float(wrds_val):>7.2f}  {paper_val:>7.2f}  {diff:>+7.2f}")
+                logger.info(f"  {f'({row}, {col})':<50s}  {float(wrds_val):>7.2f}  {paper_val:>7.2f}  {diff:>+7.2f}")
 
-    print("\nPanel B (factor correlations):")
-    print(f"  {'Cell':<50s}  {'WRDS':>7s}  {'Paper':>7s}  {'Diff':>7s}")
-    print("  " + "-" * 74)
+    logger.info("\nPanel B (factor correlations):")
+    logger.info(f"  {'Cell':<50s}  {'WRDS':>7s}  {'Paper':>7s}  {'Diff':>7s}")
+    logger.info("  " + "-" * 74)
     for (row, col), paper_val in _PAPER_TABLE3_PANEL_B.items():
         if row in panel_b.index and col in panel_b.columns:
             wrds_val = panel_b.loc[row, col]
             if pd.isna(wrds_val):
-                print(f"  {f'({row}, {col})':<50s}  {'N/A':>7s}  {paper_val:>7.2f}  {'N/A':>7s}")
+                logger.info(f"  {f'({row}, {col})':<50s}  {'N/A':>7s}  {paper_val:>7.2f}  {'N/A':>7s}")
             else:
                 diff = float(wrds_val) - paper_val
-                print(f"  {f'({row}, {col})':<50s}  {float(wrds_val):>7.2f}  {paper_val:>7.2f}  {diff:>+7.2f}")
-    print("=" * 80)
-    print(
+                logger.info(f"  {f'({row}, {col})':<50s}  {float(wrds_val):>7.2f}  {paper_val:>7.2f}  {diff:>+7.2f}")
+    logger.info("=" * 80)
+    logger.info(
         "Note: η series starts 1978Q1 (WRDS) vs 1970Q1 (paper).\n"
         "Differences are expected for correlations driven by 1970-1977 dynamics."
     )

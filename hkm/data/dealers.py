@@ -375,6 +375,46 @@ DEALER_MAPPING: list[DealerEntry] = [
         "is_us_based": True,
         "source": "TableA1",
     },
+    # Chemical Securities Inc. — wholly owned by Chemical Banking Corp.
+    # Chemical Banking merged with Chase Manhattan in 1996 to form the combined entity.
+    # Chemical Banking Corp. gvkey=002490, permno=29250 (CRSP name: Chemical Banking Corp)
+    # Active as NY Fed primary dealer through ~1996 merger date.
+    {
+        "dealer_name": "Chemical Securities Inc.",
+        "holding_company": "Chemical Banking Corp.",
+        "gvkey": "002490",
+        "permno": 29250,
+        "start_date": "1978-02-01",
+        "end_date": "1996-03-31",
+        "is_us_based": True,
+        "source": "TableA1",
+    },
+    # Dillon, Read & Co. Inc. — private partnership; merged into SBC Warburg Dillon Read 1997.
+    # NY Fed primary dealer throughout the 1990s. No public equity listing (partnership);
+    # gvkey and permno are None.
+    {
+        "dealer_name": "Dillon, Read & Co. Inc.",
+        "holding_company": "Dillon Read & Co. Inc.",
+        "gvkey": None,
+        "permno": None,
+        "start_date": "1978-02-01",
+        "end_date": "1997-09-25",
+        "is_us_based": True,
+        "source": "TableA1",
+    },
+    # Donaldson, Lufkin & Jenrette Securities Corp. (DLJ)
+    # Parent: DLJ Inc. (gvkey=006267, permno=11308). Acquired by Credit Suisse 2000.
+    # DLJ was a NY Fed primary dealer from 1991 through the 2000 acquisition.
+    {
+        "dealer_name": "Donaldson, Lufkin & Jenrette Securities Corp.",
+        "holding_company": "Donaldson, Lufkin & Jenrette Inc.",
+        "gvkey": "006267",
+        "permno": 11308,
+        "start_date": "1991-01-28",
+        "end_date": "2000-11-03",
+        "is_us_based": True,
+        "source": "TableA1",
+    },
     # -----------------------------------------------------------------------
     # Foreign-incorporated dealers (is_us_based=False — excluded from analysis)
     # -----------------------------------------------------------------------

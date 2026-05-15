@@ -522,18 +522,18 @@ def _print_table2_comparison(computed: pd.DataFrame) -> None:
         + f"\n{'Cell':<40s}  {'WRDS':>8s}  {'Paper':>8s}  {'Diff':>8s}\n"
         + "-" * 80
     )
-    print(header)
+    logger.info(header)
     for (period, item, grp), paper_val in _PAPER_TABLE2_REFERENCE.items():
         try:
             wrds_val = float(computed.loc[period, (item, grp)])
             diff = wrds_val - paper_val
             cell_label = f"({period}, {item}, {grp})"
-            print(f"  {cell_label:<40s}  {wrds_val:>8.3f}  {paper_val:>8.3f}  {diff:>+8.3f}")
+            logger.info(f"  {cell_label:<40s}  {wrds_val:>8.3f}  {paper_val:>8.3f}  {diff:>+8.3f}")
         except (KeyError, TypeError):
             cell_label = f"({period}, {item}, {grp})"
-            print(f"  {cell_label:<40s}  {'N/A':>8s}  {paper_val:>8.3f}  {'N/A':>8s}")
-    print("=" * 80)
-    print(
+            logger.info(f"  {cell_label:<40s}  {'N/A':>8s}  {paper_val:>8.3f}  {'N/A':>8s}")
+    logger.info("=" * 80)
+    logger.info(
         "Note: WRDS PD Compustat data begins ~1978Q1; paper uses 1960-2012 via "
         "Fed/NY Fed data.\nDifferences of 30-50pp in early-period BD ratios are expected."
     )
