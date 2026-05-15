@@ -28,6 +28,7 @@ Published Panel B values (selected):
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -77,7 +78,7 @@ _MIN_COMMON_QUARTERS = 100
 
 
 def compute_table3(
-    engine=None,
+    engine: Any = None,
     start_date: str = _DEFAULT_START,
     end_date: str = _DEFAULT_END,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:

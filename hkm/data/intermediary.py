@@ -28,6 +28,7 @@ from __future__ import annotations
 import logging
 import warnings
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -89,7 +90,7 @@ class DataNotAvailableError(Exception):
 def build_capital_ratio(
     start_date: str = "1970-01-01",
     end_date: str = "2012-12-31",
-    engine=None,
+    engine: Any = None,
 ) -> pd.DataFrame:
     """Construct the quarterly aggregate intermediary market capital ratio η_t.
 
@@ -149,8 +150,16 @@ def build_capital_ratio(
             e["gvkey"] for e in active if e["gvkey"] is not None
         }
 
-        # ME: most recent month in this quarter
-        qt_me = me_data[me_data["date"] == qt]
+        # ME: most recent CRSP observation whose year+month match this quarter-end.
+        # CRSP stores the *last trading day* of the month (e.g., 2012-03-30), while
+        # pd.date_range(freq="QE") generates calendar ends (2012-03-31).  An exact
+        # equality match therefore misses most months.  We match on year and month
+        # instead, which is correct because get_quarterly_market_equity() already
+        # restricts to March/June/September/December.
+        qt_me = me_data[
+            (me_data["date"].dt.year == qt.year) &
+            (me_data["date"].dt.month == qt.month)
+        ]
         qt_me = qt_me[qt_me["permno"].isin(active_permnos)]
 
         # BD: most recent quarter-end <= qt
@@ -284,7 +293,7 @@ def build_capital_factor(eta_series: pd.Series) -> pd.Series:
 def build_book_capital_ratio(
     start_date: str = "1970-01-01",
     end_date: str = "2012-12-31",
-    engine=None,
+    engine: Any = None,
 ) -> pd.DataFrame:
     """Construct the quarterly aggregate book capital ratio.
 

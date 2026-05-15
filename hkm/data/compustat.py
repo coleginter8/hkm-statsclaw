@@ -8,6 +8,7 @@ All dollar amounts are in **millions of dollars** (Compustat default).
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 import pandas as pd
 
@@ -33,7 +34,7 @@ def get_balance_sheet(
     gvkeys: list[str],
     start_date: str,
     end_date: str,
-    engine=None,
+    engine: Any = None,
 ) -> pd.DataFrame:
     """Pull quarterly balance sheet items for specified gvkeys.
 
@@ -104,7 +105,7 @@ def get_balance_sheet(
 def get_latest_quarter(
     gvkeys: list[str],
     as_of_date: pd.Timestamp,
-    engine=None,
+    engine: Any = None,
 ) -> pd.DataFrame:
     """Return the most recent Compustat quarterly data for each gvkey.
 
@@ -143,7 +144,7 @@ def get_comparison_balance_sheet(
     sic_filter: str,
     start_date: str,
     end_date: str,
-    engine=None,
+    engine: Any = None,
 ) -> pd.DataFrame:
     """Pull quarterly balance sheet for Compustat firms matching a SIC filter.
 
@@ -212,7 +213,7 @@ def get_comparison_balance_sheet(
     return df.reset_index(drop=True)
 
 
-def get_crsp_compustat_link(engine=None) -> pd.DataFrame:
+def get_crsp_compustat_link(engine: Any = None) -> pd.DataFrame:
     """Pull the CRSP-Compustat linking table.
 
     Only primary links (``linktype IN ('LU', 'LC')`` and

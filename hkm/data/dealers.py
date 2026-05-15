@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import logging
 from datetime import date
+from typing import TypedDict
 
 import pandas as pd
 
@@ -31,10 +32,24 @@ logger = logging.getLogger(__name__)
 
 __all__ = [
     "DEALER_MAPPING",
+    "DealerEntry",
     "get_active_dealers",
     "get_us_gvkeys",
     "get_us_permnos",
 ]
+
+
+class DealerEntry(TypedDict):
+    """Type for a single primary dealer mapping entry."""
+
+    dealer_name: str
+    holding_company: str
+    gvkey: str | None
+    permno: int | None
+    start_date: str
+    end_date: str | None
+    is_us_based: bool
+    source: str
 
 # ---------------------------------------------------------------------------
 # Primary dealer mapping (hard-coded from HKM Table 1 and Table A.1)
@@ -50,83 +65,94 @@ __all__ = [
 #   source:          "Table1" (current as of 2014) or "TableA1" (historical)
 # ---------------------------------------------------------------------------
 
-DEALER_MAPPING: list[dict] = [
+DEALER_MAPPING: list[DealerEntry] = [
     # -----------------------------------------------------------------------
     # US-based primary dealer holding companies (Table 1 current + Table A.1)
+    #
+    # gvkey and permno verified against:
+    #   comp.company (SELECT gvkey, conm, sic FROM comp.company WHERE ...)
+    #   crsp.ccmxpf_lnkhist (SELECT gvkey, lpermno FROM ... WHERE linktype IN
+    #     ('LU','LC') AND linkprim IN ('P','C'))
+    #   crsp.stocknames (SELECT permno, comnam, namedt, nameenddt FROM ...)
     # -----------------------------------------------------------------------
 
-    # Goldman Sachs Group Inc. — designated 1984-07-31; still active
+    # Goldman Sachs Group Inc. — IPO May 1999; gvkey=114628, permno=86868
     {
         "dealer_name": "Goldman, Sachs & Co.",
         "holding_company": "Goldman Sachs Group Inc.",
-        "gvkey": "040533",
-        "permno": 35920,
+        "gvkey": "114628",
+        "permno": 86868,
         "start_date": "1984-07-31",
         "end_date": None,
         "is_us_based": True,
         "source": "Table1",
     },
-    # Morgan Stanley — designated 1978-02-01; still active
+    # Morgan Stanley — gvkey=012124, permno=69032 (IPO 1986)
     {
         "dealer_name": "Morgan Stanley & Co. LLC",
         "holding_company": "Morgan Stanley",
-        "gvkey": "013928",
-        "permno": 72971,
+        "gvkey": "012124",
+        "permno": 69032,
         "start_date": "1978-02-01",
         "end_date": None,
         "is_us_based": True,
         "source": "Table1",
     },
-    # Merrill Lynch & Co. — designated 1978-02-01; acquired by BofA 2009-01-01
+    # Merrill Lynch & Co. — gvkey=007267, permno=52919
     {
         "dealer_name": "Merrill Lynch, Pierce, Fenner & Smith Inc.",
         "holding_company": "Merrill Lynch & Co. Inc.",
-        "gvkey": "012925",
-        "permno": 67887,
+        "gvkey": "007267",
+        "permno": 52919,
         "start_date": "1978-02-01",
         "end_date": "2009-01-01",
         "is_us_based": True,
         "source": "TableA1",
     },
-    # Bear Stearns — designated 1978-02-01; failed/acquired Mar 2008
+    # Bear Stearns — gvkey=011818, permno=68304
     {
         "dealer_name": "Bear, Stearns & Co. Inc.",
         "holding_company": "Bear Stearns Companies Inc.",
-        "gvkey": "001739",
-        "permno": 10104,
-        "start_date": "1978-02-01",
+        "gvkey": "011818",
+        "permno": 68304,
+        "start_date": "1985-10-29",
         "end_date": "2008-10-01",
         "is_us_based": True,
         "source": "TableA1",
     },
-    # Lehman Brothers — designated 1978-02-01; bankruptcy Sep 15 2008
+    # Lehman Brothers Holdings — gvkey=030128, permno=80599 (public from 1994)
+    # Pre-1994 Lehman was part of Shearson/American Express (see below)
     {
         "dealer_name": "Lehman Brothers Inc.",
         "holding_company": "Lehman Brothers Holdings Inc.",
-        "gvkey": "013013",
-        "permno": 38703,
-        "start_date": "1978-02-01",
+        "gvkey": "030128",
+        "permno": 80599,
+        "start_date": "1994-05-31",
         "end_date": "2008-09-22",
         "is_us_based": True,
         "source": "TableA1",
     },
-    # Citigroup / Salomon Brothers / Salomon Smith Barney
-    # Salomon Brothers designated 1978-02-01; renamed Salomon Smith Barney 1997
-    # Then Salomon Smith Barney removed 2003-04-06; Citigroup Inc. designated
+    # Shearson Lehman Brothers — operated under American Express 1981–1993
+    # gvkey=013419 (Shearson Lehman Bros Hldg), permno=75093; brief link 1987
+    # Better represented by American Express parent below for 1981-1993
+    # Salomon Inc. / Citigroup chain:
+    # Salomon Inc (Phibro-Salomon 1982–1986, Salomon Inc 1986–1997)
+    # gvkey=008537 (Citigroup Global Mkts Hldgs), permno=27596
     {
         "dealer_name": "Salomon Brothers Inc.",
         "holding_company": "Salomon Inc.",
-        "gvkey": "020646",
-        "permno": 79879,
+        "gvkey": "008537",
+        "permno": 27596,
         "start_date": "1978-02-01",
         "end_date": "1997-11-28",
         "is_us_based": True,
         "source": "TableA1",
     },
+    # After Travelers Group / Citigroup merger: gvkey=003243 (Citigroup Inc), permno=70519
     {
         "dealer_name": "Salomon Smith Barney Inc.",
         "holding_company": "Travelers Group / Citigroup Inc.",
-        "gvkey": "022322",
+        "gvkey": "003243",
         "permno": 70519,
         "start_date": "1997-11-28",
         "end_date": "2003-04-06",
@@ -136,7 +162,7 @@ DEALER_MAPPING: list[dict] = [
     {
         "dealer_name": "Citigroup Global Markets Inc.",
         "holding_company": "Citigroup Inc.",
-        "gvkey": "022322",
+        "gvkey": "003243",
         "permno": 70519,
         "start_date": "2003-04-06",
         "end_date": None,
@@ -144,70 +170,65 @@ DEALER_MAPPING: list[dict] = [
         "source": "Table1",
     },
     # JPMorgan Chase & Co. — multiple predecessors
-    # Manufacturers Hanover 1978–1992; Chemical Banking 1992–1996;
-    # Chase Manhattan 1996–2001; JPMorgan Chase 2001–present
+    # Manufacturers Hanover Corp. — gvkey=007003, permno=48223 (through 1991)
     {
         "dealer_name": "Manufacturers Hanover Securities Corp.",
         "holding_company": "Manufacturers Hanover Corp.",
-        "gvkey": "014006",
-        "permno": 49168,
+        "gvkey": "007003",
+        "permno": 48223,
         "start_date": "1978-02-01",
         "end_date": "1992-01-01",
         "is_us_based": True,
         "source": "TableA1",
     },
-    {
-        "dealer_name": "Chemical Securities Inc.",
-        "holding_company": "Chemical Banking Corp.",
-        "gvkey": "007739",
-        "permno": 20772,
-        "start_date": "1978-02-01",
-        "end_date": "1996-04-01",
-        "is_us_based": True,
-        "source": "TableA1",
-    },
+    # Chemical Banking Corp. merged with Chase in 1996
+    # No distinct permno found in CRSP link for Chemical Banking Corp; use Chase
+    # Chase Manhattan Corp. — gvkey=002943, permno=41718 (through 1996)
     {
         "dealer_name": "Chase Securities Inc.",
         "holding_company": "Chase Manhattan Corp.",
-        "gvkey": "007650",
-        "permno": 20436,
-        "start_date": "1996-04-01",
+        "gvkey": "002943",
+        "permno": 41718,
+        "start_date": "1978-02-01",
         "end_date": "2001-01-01",
         "is_us_based": True,
         "source": "TableA1",
     },
+    # JPMorgan Chase & Co. — gvkey=002968, permno=47896 (post 2001 merger)
     {
         "dealer_name": "J.P. Morgan Securities LLC",
         "holding_company": "JPMorgan Chase & Co.",
-        "gvkey": "012141",
+        "gvkey": "002968",
         "permno": 47896,
         "start_date": "2001-01-01",
         "end_date": None,
         "is_us_based": True,
         "source": "Table1",
     },
-    # Bank of America Corporation
+    # Bank of America / BankAmerica — gvkey=002024, permno=58827 (pre-merger)
+    # NationsBank merged with BankAmerica 1998 → Bank of America (BAC)
     {
         "dealer_name": "BancAmerica Securities Inc.",
         "holding_company": "BankAmerica Corp.",
-        "gvkey": "001048",
-        "permno": 5695,
+        "gvkey": "002024",
+        "permno": 58827,
         "start_date": "1978-02-01",
         "end_date": "1998-09-30",
         "is_us_based": True,
         "source": "TableA1",
     },
+    # Bank of America post-merger: NationsBank became BAC; permno=59408 for NationsBank→BAC
     {
         "dealer_name": "Banc of America Securities LLC",
         "holding_company": "Bank of America Corporation",
-        "gvkey": "001048",
-        "permno": 59408,
+        "gvkey": "002024",
+        "permno": 58827,
         "start_date": "1998-09-30",
         "end_date": None,
         "is_us_based": True,
         "source": "Table1",
     },
-    # Drexel Burnham Lambert — failed 1990-02-13
+    # Drexel Burnham Lambert — failed 1990-02-13; no CRSP/Compustat coverage
     {
         "dealer_name": "Drexel Burnham Lambert Inc.",
         "holding_company": "Drexel Burnham Lambert Group Inc.",
@@ -218,51 +239,53 @@ DEALER_MAPPING: list[dict] = [
         "is_us_based": True,
         "source": "TableA1",
     },
-    # Kidder, Peabody & Co. — GE Capital acquired 1986; Paine Webber acquired 1994
+    # Kidder, Peabody & Co. — owned by GE (gvkey=005048 GE Cap Corp) pre-1994
+    # GE Capital Corp is not publicly traded separately; no standalone permno
     {
         "dealer_name": "Kidder, Peabody & Co. Inc.",
         "holding_company": "General Electric Capital Corp.",
-        "gvkey": "009692",
-        "permno": 29950,
+        "gvkey": None,
+        "permno": None,
         "start_date": "1978-02-01",
         "end_date": "1994-12-30",
         "is_us_based": True,
         "source": "TableA1",
     },
-    # PaineWebber Group Inc. — acquired by UBS 2000
+    # PaineWebber Group Inc. — gvkey=008299, permno=54463
     {
         "dealer_name": "PaineWebber Inc.",
         "holding_company": "PaineWebber Group Inc.",
-        "gvkey": "019025",
-        "permno": 82519,
+        "gvkey": "008299",
+        "permno": 54463,
         "start_date": "1978-02-01",
         "end_date": "2000-12-04",
         "is_us_based": True,
         "source": "TableA1",
     },
-    # Dean Witter Reynolds (Morgan Stanley merger 1997)
+    # Dean Witter Reynolds / Dean Witter Discover — gvkey=003823, permno=54455
+    # (through 1982 link; 1986+ Dean Witter Discover gvkey=027867, permno=78946)
     {
         "dealer_name": "Dean Witter Reynolds Inc.",
         "holding_company": "Dean Witter, Discover & Co.",
-        "gvkey": "025081",
-        "permno": 86022,
+        "gvkey": "027867",
+        "permno": 78946,
         "start_date": "1978-02-01",
         "end_date": "1997-05-31",
         "is_us_based": True,
         "source": "TableA1",
     },
-    # Smith Barney Inc. (Primerica / Travelers Group)
+    # Smith Barney Holdings Inc. — gvkey=060841; no standalone permno found via link
     {
         "dealer_name": "Smith Barney Inc.",
         "holding_company": "Smith Barney Holdings Inc.",
-        "gvkey": "013913",
-        "permno": 79879,
+        "gvkey": "060841",
+        "permno": None,
         "start_date": "1978-02-01",
         "end_date": "1997-11-28",
         "is_us_based": True,
         "source": "TableA1",
     },
-    # First Boston — acquired by Credit Suisse (foreign) 1990; then foreign
+    # First Boston — acquired by Credit Suisse (foreign) 1990; no CRSP coverage post-1990
     {
         "dealer_name": "The First Boston Corp.",
         "holding_company": "CS First Boston Inc.",
@@ -273,18 +296,20 @@ DEALER_MAPPING: list[dict] = [
         "is_us_based": True,
         "source": "TableA1",
     },
-    # Shearson Lehman Brothers — American Express 1981–1994; then Lehman 1994
+    # Shearson Lehman Brothers — subsidiary of American Express 1981–1993
+    # American Express Co — gvkey=001447, permno=59176 (public through present)
+    # Note: Shearson was a unit of AmEx; using AmEx as holding company
     {
         "dealer_name": "Shearson/American Express Inc.",
         "holding_company": "American Express Co.",
-        "gvkey": "001282",
-        "permno": 5765,
+        "gvkey": "001447",
+        "permno": 59176,
         "start_date": "1981-01-01",
         "end_date": "1994-01-01",
         "is_us_based": True,
         "source": "TableA1",
     },
-    # Prudential-Bache Securities (Prudential Financial)
+    # Prudential-Bache Securities — subsidiary of Prudential Insurance (private); no CRSP
     {
         "dealer_name": "Prudential-Bache Securities Inc.",
         "holding_company": "Prudential Financial Inc.",
@@ -295,29 +320,29 @@ DEALER_MAPPING: list[dict] = [
         "is_us_based": True,
         "source": "TableA1",
     },
-    # Bankers Trust — acquired by Deutsche Bank 1999 (then foreign)
+    # Bankers Trust Corp. — gvkey=002029, permno=48354 (through 1999 DB acquisition)
     {
         "dealer_name": "BT Alex Brown Inc.",
         "holding_company": "Bankers Trust Corp.",
-        "gvkey": "005291",
-        "permno": 19588,
+        "gvkey": "002029",
+        "permno": 48354,
         "start_date": "1978-02-01",
         "end_date": "1999-06-04",
         "is_us_based": True,
         "source": "TableA1",
     },
-    # Jefferies LLC — still active as of 2014
+    # Jefferies Group LLC — gvkey=006239, permno=86804 (primary from 1999)
     {
         "dealer_name": "Jefferies LLC",
         "holding_company": "Jefferies Group LLC",
-        "gvkey": "011463",
-        "permno": 13478,
+        "gvkey": "006239",
+        "permno": 86804,
         "start_date": "2009-06-17",
         "end_date": None,
         "is_us_based": True,
         "source": "Table1",
     },
-    # Cantor Fitzgerald — still active as of 2014
+    # Cantor Fitzgerald — privately held; no CRSP/Compustat coverage
     {
         "dealer_name": "Cantor Fitzgerald & Co.",
         "holding_company": "Cantor Fitzgerald & Company",
@@ -328,23 +353,23 @@ DEALER_MAPPING: list[dict] = [
         "is_us_based": True,
         "source": "Table1",
     },
-    # Morgan Stanley Dean Witter (transitional name 1997-2001)
+    # Morgan Stanley Dean Witter (transitional name 1997-2001; same entity as Morgan Stanley)
     {
         "dealer_name": "Morgan Stanley & Co. Inc. (MSDW)",
         "holding_company": "Morgan Stanley Dean Witter & Co.",
-        "gvkey": "013928",
-        "permno": 72971,
+        "gvkey": "012124",
+        "permno": 69032,
         "start_date": "1997-05-31",
         "end_date": "2001-06-05",
         "is_us_based": True,
         "source": "TableA1",
     },
-    # Countrywide Securities Corp. — subprime; sold to BofA 2008
+    # Countrywide Securities Corp. — gvkey=003555 (Countrywide Financial), permno=64565
     {
         "dealer_name": "Countrywide Securities Corp.",
         "holding_company": "Countrywide Financial Corp.",
-        "gvkey": "018676",
-        "permno": 25401,
+        "gvkey": "003555",
+        "permno": 64565,
         "start_date": "2004-09-20",
         "end_date": "2008-04-27",
         "is_us_based": True,
@@ -549,7 +574,7 @@ DEALER_MAPPING: list[dict] = [
 # ---------------------------------------------------------------------------
 
 
-def get_active_dealers(date: pd.Timestamp, us_only: bool = True) -> list[dict]:
+def get_active_dealers(date: pd.Timestamp, us_only: bool = True) -> list[DealerEntry]:
     """Return primary dealers active on a given date.
 
     Parameters

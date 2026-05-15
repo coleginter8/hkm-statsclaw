@@ -39,15 +39,12 @@ Units alignment:
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from hkm.data import compustat, crsp, dealers
-
-if TYPE_CHECKING:
-    pass
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +67,7 @@ _GROUPS = ["BD", "Banks", "Cmpust."]
 
 
 def compute_table2(
-    engine=None,
+    engine: Any = None,
     start_year: int = 1960,
     end_year: int = 2012,
 ) -> pd.DataFrame:
@@ -108,11 +105,16 @@ def compute_table2(
     end_date = f"{end_year}-12-31"
 
     logger.info("compute_table2: pulling CRSP market equity for comparison groups")
-    # Pull market equity for all CRSP-Compustat linked firms (all groups)
+    # Comparison group ME: use CRSP SIC codes directly (via crsp.msenames)
+    # so we capture the full universe of BD/bank/all CRSP firms, not just
+    # those with a Compustat link.
     me_all = crsp.get_comparison_market_equity(None, start_date, end_date, engine=engine)
     me_bd = crsp.get_comparison_market_equity(["6211", "6221"], start_date, end_date, engine=engine)
-    me_banks = crsp.get_comparison_market_equity(["602", "603", "604", "605", "606", "607", "608", "609"],
-                                                  start_date, end_date, engine=engine)
+    # Banks: CRSP SIC 6020–6099 (commercial banks, savings institutions)
+    me_banks = crsp.get_comparison_market_equity(
+        ["602", "603", "604", "605", "606", "607", "608", "609"],
+        start_date, end_date, engine=engine,
+    )
 
     logger.info("compute_table2: pulling Compustat balance sheets for comparison groups")
     bs_all = compustat.get_comparison_balance_sheet("all", start_date, end_date, engine=engine)
@@ -122,8 +124,35 @@ def compute_table2(
     logger.info("compute_table2: pulling primary dealer market equity and balance sheets")
     pd_permnos = dealers.get_us_permnos()
     pd_gvkeys = dealers.get_us_gvkeys()
+
+    # Pull all PD ME and BS data upfront
     me_pd_all = crsp.get_market_equity(pd_permnos, start_date, end_date, engine=engine)
     bs_pd_all = compustat.get_balance_sheet(pd_gvkeys, start_date, end_date, engine=engine)
+
+    # For Compustat balance-sheet ratios, sector membership is determined by
+    # comp.company.sic (static) — we build sector-specific gvkey sets once.
+    pd_gvkeys_bd = _filter_gvkeys_by_compustat_sic(
+        pd_gvkeys, ["6211", "6221"], engine=engine
+    )
+    pd_gvkeys_banks = _filter_gvkeys_by_compustat_sic(
+        pd_gvkeys, ["602", "603", "604", "605", "606", "607", "608", "609"],
+        engine=engine, is_range=True,
+    )
+
+    # For CRSP market-equity ratios, sector membership must be determined by
+    # CRSP's TIME-VARYING siccd (from crsp.msenames), not the static Compustat
+    # SIC.  We build month-level lookups: for each month, which permnos appear
+    # in the BD and Banks comparison universes?  The PD ME numerator at each
+    # month is then restricted to the intersection of active PD permnos and the
+    # comparison-universe permnos at that month.  This GUARANTEES numerator ⊂
+    # denominator for market equity ratios (ratio always ≤ 1).
+    me_bd_by_month = me_bd.groupby("date")["permno"].apply(set).to_dict()
+    me_banks_by_month = me_banks.groupby("date")["permno"].apply(set).to_dict()
+
+    logger.info(
+        "PD gvkeys by sector: BD=%d, Banks=%d, All=%d",
+        len(pd_gvkeys_bd), len(pd_gvkeys_banks), len(pd_gvkeys),
+    )
 
     # Build month-end time series of ratios
     months = _build_month_ends(start_year, end_year)
@@ -132,20 +161,41 @@ def compute_table2(
     for month_end in months:
         # Get active US primary dealers for this month
         active = dealers.get_active_dealers(month_end, us_only=True)
-        active_permnos = {e["permno"] for e in active if e["permno"] is not None}
-        active_gvkeys = {e["gvkey"] for e in active if e["gvkey"] is not None}
+        active_permnos: set[int] = {int(e["permno"]) for e in active if e["permno"] is not None}
+        active_gvkeys: set[str] = {str(e["gvkey"]) for e in active if e["gvkey"] is not None}
 
-        # Primary dealer aggregates
-        pd_me = _sum_me_at_month(me_pd_all, month_end, active_permnos)
-        pd_bs = _sum_bs_at_month(bs_pd_all, month_end, active_gvkeys)
+        # Compustat sector-filtered active PD sets (static SIC)
+        active_gvkeys_bd = active_gvkeys & pd_gvkeys_bd
+        active_gvkeys_banks = active_gvkeys & pd_gvkeys_banks
 
-        # Validate: PD total assets must be positive
-        if pd_bs["total_assets"] == 0.0:
+        # CRSP ME sector-filtered active PD sets (time-varying SIC):
+        # only include a PD permno in the BD/Banks ME numerator when that permno
+        # actually appears in the CRSP comparison group at this month.
+        bd_universe_at_month: set[int] = {
+            int(p) for p in me_bd_by_month.get(month_end, set())
+        }
+        banks_universe_at_month: set[int] = {
+            int(p) for p in me_banks_by_month.get(month_end, set())
+        }
+        active_permnos_bd = active_permnos & bd_universe_at_month
+        active_permnos_banks = active_permnos & banks_universe_at_month
+
+        # PD aggregates — sector-specific (ensures numerator ⊂ denominator)
+        pd_bs_bd = _sum_bs_at_month(bs_pd_all, month_end, active_gvkeys_bd)
+        pd_bs_banks = _sum_bs_at_month(bs_pd_all, month_end, active_gvkeys_banks)
+        pd_bs_all_dict = _sum_bs_at_month(bs_pd_all, month_end, active_gvkeys)
+
+        pd_me_bd = _sum_me_at_month(me_pd_all, month_end, active_permnos_bd)
+        pd_me_banks = _sum_me_at_month(me_pd_all, month_end, active_permnos_banks)
+        pd_me_all = _sum_me_at_month(me_pd_all, month_end, active_permnos)
+
+        # Skip month if all PD balance sheet aggregates are zero
+        if pd_bs_all_dict["total_assets"] == 0.0 and pd_bs_bd["total_assets"] == 0.0:
             logger.warning("PD aggregate total assets is zero at %s — skipping month",
                            month_end.date())
             continue
 
-        # Comparison group aggregates
+        # Comparison group aggregates (full sector, no permno filter)
         grp_me = {
             "BD": _sum_me_at_month(me_bd, month_end, None),
             "Banks": _sum_me_at_month(me_banks, month_end, None),
@@ -157,27 +207,42 @@ def compute_table2(
             "Cmpust.": _sum_bs_at_month(bs_all, month_end, None),
         }
 
-        record: dict = {"date": month_end}
+        # PD aggregates per comparison group (sector-aligned)
+        pd_bs_per_grp = {
+            "BD": pd_bs_bd,
+            "Banks": pd_bs_banks,
+            "Cmpust.": pd_bs_all_dict,
+        }
+        pd_me_per_grp = {
+            "BD": pd_me_bd,
+            "Banks": pd_me_banks,
+            "Cmpust.": pd_me_all,
+        }
+
+        record: dict[Any, Any] = {"date": month_end}
         for grp in _GROUPS:
+            pd_bs_g = pd_bs_per_grp[grp]
+            pd_me_g = pd_me_per_grp[grp]
+
             # Total assets ratio
             denom_at = grp_bs[grp]["total_assets"]
             record[("total_assets", grp)] = (
-                pd_bs["total_assets"] / denom_at if denom_at > 0 else np.nan
+                pd_bs_g["total_assets"] / denom_at if denom_at > 0 else np.nan
             )
             # Book debt ratio
             denom_bd = grp_bs[grp]["book_debt"]
             record[("book_debt", grp)] = (
-                pd_bs["book_debt"] / denom_bd if denom_bd > 0 else np.nan
+                pd_bs_g["book_debt"] / denom_bd if denom_bd > 0 else np.nan
             )
             # Book equity ratio
             denom_be = grp_bs[grp]["book_equity"]
             record[("book_equity", grp)] = (
-                pd_bs["book_equity"] / denom_be if denom_be > 0 else np.nan
+                pd_bs_g["book_equity"] / denom_be if denom_be > 0 else np.nan
             )
             # Market equity ratio (both in thousands from CRSP)
             denom_me = grp_me[grp]
             record[("market_equity", grp)] = (
-                pd_me / denom_me if denom_me > 0 else np.nan
+                pd_me_g / denom_me if denom_me > 0 else np.nan
             )
 
         records.append(record)
@@ -369,3 +434,86 @@ def _compute_subperiod_averages(monthly_df: pd.DataFrame) -> pd.DataFrame:
     result = pd.DataFrame(rows).T
     result.index.name = "period"
     return result
+
+
+def _filter_gvkeys_by_compustat_sic(
+    gvkeys: list[str],
+    sic_codes: list[str],
+    engine: Any = None,
+    is_range: bool = False,
+) -> set[str]:
+    """Return the subset of gvkeys whose Compustat SIC matches the given codes.
+
+    Parameters
+    ----------
+    gvkeys : list[str]
+        Compustat gvkeys to filter.
+    sic_codes : list[str]
+        4-digit exact SIC codes or 3-digit prefixes.
+    engine : Any
+        WRDS engine.
+    is_range : bool
+        If True, treat all codes as prefixes (for bank range filters).
+
+    Returns
+    -------
+    set[str]
+        Subset of gvkeys matching the SIC filter.
+    """
+    if not gvkeys:
+        return set()
+
+    from hkm.data import wrds_connect as _wc  # local import to avoid circular
+
+    gvkey_list = ", ".join(f"'{g}'" for g in gvkeys)
+
+    if is_range:
+        # Build OR of prefix conditions
+        clauses = []
+        for code in sic_codes:
+            n = len(code)
+            clauses.append(f"LEFT(sic, {n}) = '{code}'")
+        sic_where = "(" + " OR ".join(clauses) + ")"
+    else:
+        # Separate exact 4-digit codes from prefix codes
+        exact = [s for s in sic_codes if len(s) == 4]
+        prefixes = [s for s in sic_codes if len(s) < 4]
+        clauses = []
+        if exact:
+            clauses.append("sic IN (" + ", ".join(f"'{s}'" for s in exact) + ")")
+        for p in prefixes:
+            clauses.append(f"LEFT(sic, {len(p)}) = '{p}'")
+        sic_where = "(" + " OR ".join(clauses) + ")" if clauses else "TRUE"
+
+    sql = f"SELECT gvkey FROM comp.company WHERE gvkey IN ({gvkey_list}) AND {sic_where}"
+    df = _wc.query(sql, engine=engine)
+    if df.empty:
+        return set()
+    return set(df["gvkey"].tolist())
+
+
+def _gvkeys_to_permnos(
+    gvkeys: set[str],
+    engine: Any = None,
+) -> set[int]:
+    """Map Compustat gvkeys to CRSP permnos via the CCM link table.
+
+    Returns all permnos ever linked to the given gvkeys (primary links only).
+    """
+    if not gvkeys:
+        return set()
+
+    from hkm.data import wrds_connect as _wc  # local import
+
+    gvkey_list = ", ".join(f"'{g}'" for g in gvkeys)
+    sql = f"""
+        SELECT DISTINCT lpermno::integer AS permno
+        FROM crsp.ccmxpf_lnkhist
+        WHERE gvkey IN ({gvkey_list})
+          AND linktype IN ('LU', 'LC')
+          AND linkprim IN ('P', 'C')
+    """
+    df = _wc.query(sql, engine=engine)
+    if df.empty:
+        return set()
+    return set(int(p) for p in df["permno"].tolist())

@@ -10,6 +10,7 @@ divide by 1000.
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 import pandas as pd
 
@@ -32,7 +33,7 @@ def get_market_equity(
     permnos: list[int],
     start_date: str,
     end_date: str,
-    engine=None,
+    engine: Any = None,
 ) -> pd.DataFrame:
     """Pull monthly market equity for a list of CRSP permnos.
 
@@ -106,20 +107,23 @@ def get_comparison_market_equity(
     sic_codes: list[str] | None,
     start_date: str,
     end_date: str,
-    engine=None,
+    engine: Any = None,
 ) -> pd.DataFrame:
-    """Pull monthly market equity for all CRSP-Compustat linked firms.
+    """Pull monthly market equity for CRSP firms filtered by SIC code.
 
-    Optionally filtered by SIC code.
+    Uses CRSP's own time-varying SIC codes (from ``crsp.msenames``) rather
+    than requiring a Compustat link.  This captures the full CRSP universe
+    of broker-dealers / banks / all firms, avoiding the artificial exclusion
+    of CRSP-listed firms that lack Compustat coverage.
 
     Parameters
     ----------
     sic_codes : list[str] | None
-        SIC codes or prefixes to match.  None returns all firms.
+        SIC codes or prefixes to match against CRSP's ``siccd`` field.
         Examples:
-        - ``["6211", "6221"]``: broker-dealers (exact match)
+        - ``["6211", "6221"]``: broker-dealers (exact 4-digit match)
         - ``["602", "603"]``: bank-range prefixes (prefix match)
-        - ``None``: all Compustat firms
+        - ``None``: all CRSP firms (no SIC filter)
     start_date : str
         Start of the date range, "YYYY-MM-DD" inclusive.
     end_date : str
@@ -130,7 +134,7 @@ def get_comparison_market_equity(
     Returns
     -------
     pd.DataFrame
-        Columns: [permno, gvkey, sic, date, market_equity_k]
+        Columns: [permno, sic, date, market_equity_k]
 
     Raises
     ------
@@ -140,36 +144,51 @@ def get_comparison_market_equity(
     if pd.Timestamp(start_date) > pd.Timestamp(end_date):
         raise ValueError(f"start_date ({start_date}) must be <= end_date ({end_date})")
 
-    sic_filter = _build_sic_filter(sic_codes, table_alias="co")
+    sic_filter = _build_sic_filter(sic_codes, table_alias="e")
 
-    sql = f"""
-        SELECT
-            m.permno::integer AS permno,
-            lnk.gvkey         AS gvkey,
-            co.sic             AS sic,
-            m.date::date       AS date,
-            m.shrout * ABS(m.prc) AS market_equity_k
-        FROM crsp.msf m
-        JOIN crsp.ccmxpf_lnkhist lnk
-            ON m.permno = lnk.lpermno
-           AND m.date BETWEEN lnk.linkdt AND COALESCE(lnk.linkenddt, '9999-12-31'::date)
-           AND lnk.linktype IN ('LU', 'LC')
-           AND lnk.linkprim IN ('P', 'C')
-        JOIN comp.company co ON lnk.gvkey = co.gvkey
-        WHERE m.date BETWEEN '{start_date}' AND '{end_date}'
-          AND m.shrout IS NOT NULL AND m.shrout > 0
-          AND m.prc IS NOT NULL AND m.prc <> 0
-          {sic_filter}
-        ORDER BY m.permno, m.date
-    """
+    if sic_codes is None:
+        # All CRSP firms — no SIC join needed, just msf
+        sql = f"""
+            SELECT
+                m.permno::integer AS permno,
+                NULL::text         AS sic,
+                m.date::date       AS date,
+                m.shrout * ABS(m.prc) AS market_equity_k
+            FROM crsp.msf m
+            WHERE m.date BETWEEN '{start_date}' AND '{end_date}'
+              AND m.shrout IS NOT NULL AND m.shrout > 0
+              AND m.prc IS NOT NULL AND m.prc <> 0
+            ORDER BY m.permno, m.date
+        """
+    else:
+        # SIC-filtered using crsp.msenames (time-varying SIC per permno)
+        sql = f"""
+            SELECT
+                m.permno::integer  AS permno,
+                e.siccd::text      AS sic,
+                m.date::date       AS date,
+                m.shrout * ABS(m.prc) AS market_equity_k
+            FROM crsp.msf m
+            JOIN crsp.msenames e
+                ON m.permno = e.permno
+               AND m.date BETWEEN e.namedt AND COALESCE(e.nameendt, '9999-12-31'::date)
+            WHERE m.date BETWEEN '{start_date}' AND '{end_date}'
+              AND m.shrout IS NOT NULL AND m.shrout > 0
+              AND m.prc IS NOT NULL AND m.prc <> 0
+              {sic_filter}
+            ORDER BY m.permno, m.date
+        """
 
     df = wrds_connect.query(sql, engine=engine)
 
     if df.empty:
-        return pd.DataFrame(columns=["permno", "gvkey", "sic", "date", "market_equity_k"])
+        return pd.DataFrame(columns=["permno", "sic", "date", "market_equity_k"])
 
     df["date"] = pd.to_datetime(df["date"])
     df = df.dropna(subset=["market_equity_k"])
+    # Deduplicate: a permno can match multiple msenames rows in the same month
+    # (edge case at name-change dates); keep the first match per (permno, date)
+    df = df.drop_duplicates(subset=["permno", "date"], keep="first")
     return df.reset_index(drop=True)
 
 
@@ -177,7 +196,7 @@ def get_quarterly_market_equity(
     permnos: list[int],
     start_date: str,
     end_date: str,
-    engine=None,
+    engine: Any = None,
 ) -> pd.DataFrame:
     """Pull market equity at quarter-end dates only (March, June, Sep, Dec).
 
@@ -211,7 +230,7 @@ def get_quarterly_market_equity(
 def get_vw_index_returns(
     start_date: str,
     end_date: str,
-    engine=None,
+    engine: Any = None,
 ) -> pd.DataFrame:
     """Pull monthly CRSP value-weighted index returns (including distributions).
 
@@ -266,21 +285,32 @@ def get_vw_index_returns(
 def _build_sic_filter(sic_codes: list[str] | None, table_alias: str = "co") -> str:
     """Build a SQL WHERE clause fragment for SIC filtering.
 
+    Handles two column types:
+    - ``comp.company.sic``: VARCHAR — use string literals and ``LEFT()``.
+    - ``crsp.msenames.siccd``: INTEGER — use integer literals and division.
+
+    The column name is inferred from the table alias:
+    - alias "co" (comp.company)  → column ``co.sic`` (VARCHAR)
+    - alias "e"  (crsp.msenames) → column ``e.siccd`` (INTEGER)
+
     Parameters
     ----------
     sic_codes : list[str] | None
         SIC codes or prefixes.  None returns no filter (all firms).
     table_alias : str
-        SQL table alias for the company table (which has ``sic`` column).
+        SQL table alias.
 
     Returns
     -------
     str
-        SQL fragment, e.g. ``"AND co.sic IN ('6211', '6221')"``
-        or empty string if sic_codes is None.
+        SQL fragment or empty string if sic_codes is None.
     """
     if sic_codes is None:
         return ""
+
+    # Determine whether we are filtering on an integer column (CRSP) or varchar (Compustat)
+    is_integer_col = table_alias == "e"  # crsp.msenames.siccd is integer
+    col = f"{table_alias}.siccd" if is_integer_col else f"{table_alias}.sic"
 
     # Separate exact codes (4 digits) from prefixes (< 4 digits)
     exact = [s for s in sic_codes if len(s) == 4]
@@ -288,11 +318,21 @@ def _build_sic_filter(sic_codes: list[str] | None, table_alias: str = "co") -> s
 
     clauses = []
     if exact:
-        quoted = ", ".join(f"'{s}'" for s in exact)
-        clauses.append(f"{table_alias}.sic IN ({quoted})")
+        if is_integer_col:
+            int_list = ", ".join(s for s in exact)
+            clauses.append(f"{col} IN ({int_list})")
+        else:
+            quoted = ", ".join(f"'{s}'" for s in exact)
+            clauses.append(f"{col} IN ({quoted})")
     for prefix in prefixes:
         n = len(prefix)
-        clauses.append(f"LEFT({table_alias}.sic, {n}) = '{prefix}'")
+        if is_integer_col:
+            # For integer SIC: prefix "602" → siccd BETWEEN 6020 AND 6029
+            low = int(prefix) * (10 ** (4 - n))
+            high = low + (10 ** (4 - n)) - 1
+            clauses.append(f"{col} BETWEEN {low} AND {high}")
+        else:
+            clauses.append(f"LEFT({col}, {n}) = '{prefix}'")
 
     if not clauses:
         return ""

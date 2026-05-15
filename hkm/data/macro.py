@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import io
 import logging
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -150,7 +151,7 @@ def get_nfci(start_date: str, end_date: str) -> pd.Series:
     return to_quarterly(series, method="last").rename("nfci")
 
 
-def get_market_volatility(start_date: str, end_date: str, engine=None) -> pd.Series:
+def get_market_volatility(start_date: str, end_date: str, engine: Any = None) -> pd.Series:
     """Quarterly realized volatility of the CRSP value-weighted index.
 
     Computes realized variance within each quarter as:
@@ -225,7 +226,7 @@ def get_tbill_rate(start_date: str, end_date: str) -> pd.Series:
 def get_all_macro(
     start_date: str = "1970-01-01",
     end_date: str = "2012-12-31",
-    engine=None,
+    engine: Any = None,
 ) -> pd.DataFrame:
     """Return all macro series aligned to quarterly dates.
 
